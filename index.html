@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arcadia 3D World</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; user-select: none; }
+    body { margin: 0; overflow: hidden; background: #0d131a; color: #fff; }
+
+    /* MAIN MENU OVERLAY */
+    #main-menu {
+      position: fixed; inset: 0; z-index: 30;
+      background: radial-gradient(circle at center, rgba(23, 26, 33, 0.55), rgba(13, 19, 26, 0.92));
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 20px;
+    }
+    .menu-box {
+      background: rgba(22, 32, 45, 0.94); border: 1px solid #2a475e;
+      border-radius: 12px; padding: 28px 34px; width: 640px; max-width: 95vw;
+      box-shadow: 0 18px 50px rgba(0,0,0,0.7);
+    }
+    .menu-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    .logo { font-size: 26px; font-weight: 900; letter-spacing: 2px; color: #66c0f4; }
+    .logo span { color: #ccff00; font-size: 13px; display: block; letter-spacing: 1px; }
+    .account-pill {
+      background: #101822; border: 1px solid #2a475e; padding: 6px 12px;
+      border-radius: 20px; font-size: 12px; color: #ccff00; cursor: pointer;
+    }
+    .menu-tabs { display: flex; gap: 10px; border-bottom: 1px solid #2a475e; padding-bottom: 10px; margin-bottom: 16px; }
+    .menu-tabs button {
+      background: #101822; color: #c7d5e0; border: 1px solid #2a475e;
+      padding: 8px 14px; border-radius: 6px; font-weight: 700; cursor: pointer;
+    }
+    .menu-tabs button.active { background: #66c0f4; color: #101822; border-color: #66c0f4; }
+
+    .level-list { display: flex; flex-direction: column; gap: 10px; max-height: 300px; overflow-y: auto; }
+    .level-card {
+      background: #101822; border: 1px solid #2a475e; border-radius: 8px;
+      padding: 14px 16px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .level-card.locked { opacity: 0.72; border-style: dashed; }
+    .badge-base { background: #2a475e; color: #66c0f4; font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 800; }
+    .badge-dlc { background: #7b3fe4; color: #fff; font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 800; }
+    .badge-owned { background: #5c7e10; color: #fff; font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 800; }
+
+    button.btn {
+      background: #2a475e; color: #fff; border: none; padding: 8px 14px;
+      border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 12px;
+    }
+    button.btn-play { background: #5c7e10; }
+    button.btn-play:hover { background: #75a114; }
+    button.btn-dlc { background: #7b3fe4; }
+
+    /* IN-GAME HUD */
+    #hud {
+      display: none; position: fixed; top: 14px; left: 14px; right: 14px;
+      justify-content: space-between; align-items: center; pointer-events: none; z-index: 10;
+    }
+    .panel {
+      background: rgba(23, 26, 33, 0.88); border: 1px solid #2a475e;
+      padding: 10px 16px; border-radius: 8px; pointer-events: auto;
+      display: flex; align-items: center; gap: 14px;
+    }
+    .counter { font-weight: 800; color: #ccff00; font-size: 15px; }
+    #controls-bar {
+      display: none; position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      background: rgba(23, 26, 33, 0.85); border: 1px solid #2a475e;
+      padding: 8px 18px; border-radius: 20px; font-size: 12px; color: #c7d5e0;
+      pointer-events: none; white-space: nowrap;
+    }
+    #win-banner {
+      display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      background: rgba(16, 24, 34, 0.95); border: 2px solid #ccff00;
+      padding: 28px 36px; border-radius: 12px; text-align: center; z-index: 20;
+    }
+  </style>
+</head>
+<body>
+  <!-- ARCADIA MAIN MENU -->
+  <div id="main-menu">
+    <div class="menu-box">
+      <div class="menu-header">
+        <div class="logo">ARCADIA 3D WORLD <span>CHAPTER &amp; DLC LAUNCHER</span></div>
+        <div id="account-pill" class="account-pill" onclick="promptArcadiaAccount()">👤 Link Arcadia Email</div>
+      </div>
+
+      <div class="menu-tabs">
+        <button class="active" onclick="switchMenuTab('levels', this)">🗺 Browse Levels &amp; Chapters</button>
+        <button onclick="switchMenuTab('dlcs', this)">🧩 Arcadia DLC Store Check</button>
+      </div>
+
+      <div id="tab-levels" class="level-list"></div>
+
+      <div id="tab-dlcs" style="display:none;">
+        <div style="display:flex; gap:8px; margin-bottom:12px;">
+          <input id="email-input" placeholder="Enter your Arcadia account email to verify DLCs..." style="flex:1; padding:8px 12px; background:#101822; border:1px solid #2a475e; color:#fff; border-radius:6px;" />
+          <button class="btn btn-dlc" onclick="verifyUserDlcs()">Check Firestore</button>
+        </div>
+        <div id="dlc-status-list" class="level-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud">
+    <div class="panel">
+      <span id="hud-level-name" style="font-weight:800; color:#66c0f4;">CHAPTER 1</span>
+      <span id="prism-count" class="counter">Prisms: 0 / 0</span>
+    </div>
+    <div class="panel">
+      <button class="btn" onclick="respawnPlayer()">↻ Respawn</button>
+      <button class="btn" onclick="openMainMenu()">☰ Main Menu</button>
+    </div>
+  </div>
+
+  <div id="win-banner">
+    <h2 style="margin:0 0 8px 0; color:#ccff00;">CHAPTER COMPLETE!</h2>
+    <p id="win-subtitle" style="margin:0 0 18px 0; color:#c7d5e0;">All prisms collected in this world.</p>
+    <div style="display:flex; gap:10px; justify-content:center;">
+      <button class="btn btn-play" onclick="reloadCurrentLevel()">↻ Replay Level</button>
+      <button class="btn" onclick="openMainMenu()">☰ Browse Chapters</button>
+    </div>
+  </div>
+
+  <div id="controls-bar">
+    <b>WASD / Arrows:</b> Move &nbsp;|&nbsp; <b>Space:</b> Jump &nbsp;|&nbsp; <b>Shift:</b> Sprint &nbsp;|&nbsp; <b>Mouse Drag / Q & E:</b> Rotate Camera
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.187.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, collection, getDocs, doc, getDoc, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // --- CONNECT TO YOUR ARCADIA FIRESTORE ---
+    const firebaseConfig = {
+      apiKey: "AIzaSyARzV5vEDKE0Rh1UN8Ixa50iY2TS9m4FRg",
+      authDomain: "arcadia-6c1b8.firebaseapp.com",
+      projectId: "arcadia-6c1b8"
+    };
+    const fbApp = initializeApp(firebaseConfig);
+    const db = getFirestore(fbApp);
+
+    const GAME_ID = 'arcadia-3d-world';
+    const urlParams = new URLSearchParams(window.location.search);
+    let arcadiaUserEmail = (urlParams.get('arcadiaUser') || localStorage.getItem('arcadia_linked_email') || '').toLowerCase();
+    let ownedDlcIds = [];
+    let storeDlcs = [];
+
+    // --- BUILT-IN BASE CHAPTERS ---
+    const baseLevels = [
+      {
+        id: 'ch1-sky-islands',
+        name: 'Chapter 1: Arcadia Sky Islands',
+        subtitle: 'Base Game • 15 Energy Prisms • Moving Bridges & Bounce Pads',
+        isDlc: false,
+        skyColor: '#1b2838',
+        platforms: [
+          [0, -1, 0, 24, 2, 24],
+          [-9, 2.5, -9, 2, 5, 2], [9, 2.5, -9, 2, 5, 2],
+          [-9, 2.5, 9, 2, 5, 2], [9, 2.5, 9, 2, 5, 2],
+          [0, 0.5, -18, 6, 1, 6], [0, 2.2, -27, 5, 1, 5],
+          [0, 4.0, -36, 5, 1, 5], [0, 5.8, -46, 12, 1.5, 12],
+          [33, 1.5, 0, 12, 1.5, 12], [33, 11, -14, 10, 1.5, 10],
+          [-18, 1, 0, 5, 1, 5], [-28, 9, 0, 10, 1.5, 10],
+          [-28, 16, 24, 10, 1.5, 10], [0, 0, 20, 6, 1, 8], [0, 1.5, 34, 14, 1.5, 14]
+        ],
+        movers: [
+          { x: 18, y: 0, z: 0, w: 5, h: 1, d: 5, axis: 'x', base: 20, range: 6, speed: 1.8 },
+          { x: -28, y: 11, z: 13, w: 5, h: 1, d: 5, axis: 'y', base: 12, range: 4, speed: 2.0 }
+        ],
+        bouncePads: [[33, 2.4, 0], [-18, 1.7, 0]],
+        prisms: [
+          [0, 1.5, -8], [-9, 6.2, -9], [9, 6.2, 9],
+          [0, 2.0, -18], [0, 3.8, -27], [0, 7.8, -46],
+          [20, 2.0, 0], [33, 4.5, 0], [33, 13.0, -14],
+          [-28, 11.0, 0], [-28, 18.0, 24],
+          [0, 1.8, 20], [-4, 3.5, 36], [4, 3.5, 36], [0, 4.5, 40]
+        ]
+      },
+      {
+        id: 'ch1-neon-gauntlet',
+        name: 'Level 2: Midnight Neon Gauntlet',
+        subtitle: 'Base Game • High-Altitude Speed Jumps',
+        isDlc: false,
+        skyColor: '#090d14',
+        platforms: [
+          [0, -1, 0, 16, 2, 16],
+          [0, 1, -14, 4, 1, 4], [0, 3, -24, 4, 1, 4],
+          [10, 5, -24, 4, 1, 4], [20, 7, -24, 10, 1.5, 10],
+          [20, 16, -40, 12, 1.5, 12]
+        ],
+        movers: [
+          { x: 20, y: 11, z: -32, w: 5, h: 1, d: 5, axis: 'x', base: 20, range: 5, speed: 2.2 }
+        ],
+        bouncePads: [[20, 8.0, -24]],
+        prisms: [[0, 2.5, -14], [10, 6.5, -24], [20, 9.5, -24], [17, 18, -40], [23, 18, -40]]
+      }
+    ];
+
+    let playableLevels = [...baseLevels];
+    let currentLevel = baseLevels[0];
+    let isPlaying = false;
+
+    // --- THREE.JS SCENE SETUP ---
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1b2838);
+    scene.fog = new THREE.Fog(0x1b2838, 45, 160);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 300);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0x88ccff, 0x16202d, 0.95));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.3);
+    dirLight.position.set(25, 45, 20);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+
+    let platforms = [];
+    let movingPlatforms = [];
+    let bouncePads = [];
+    let prisms = [];
+    let collectedCount = 0;
+
+    // --- PLAYER CHARACTER ---
+    const playerGroup = new THREE.Group();
+    const bodyMesh = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.55, 0.9, 8, 16),
+      new THREE.MeshStandardMaterial({ color: 0x66c0f4, roughness: 0.3 })
+    );
+    bodyMesh.position.y = 1.0;
+    playerGroup.add(bodyMesh);
+
+    const visorMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.65, 0.25, 0.35),
+      new THREE.MeshStandardMaterial({ color: 0x101822, emissive: 0x1a9fff })
+    );
+    visorMesh.position.set(0, 1.25, 0.42);
+    playerGroup.add(visorMesh);
+    scene.add(playerGroup);
+
+    const player = { pos: new THREE.Vector3(0, 2, 0), vel: new THREE.Vector3(), radius: 0.55, height: 2.0, onGround: false, standingPlatform: null };
+
+    // --- BUILD LEVEL FROM DATA (BASE OR DLC) ---
+    function loadLevelData(lvl) {
+      currentLevel = lvl;
+      while (worldGroup.children.length > 0) worldGroup.remove(worldGroup.children[0]);
+      platforms = [];
+      movingPlatforms = [];
+      bouncePads = [];
+      prisms = [];
+      collectedCount = 0;
+
+      const skyHex = lvl.skyColor || '#1b2838';
+      scene.background = new THREE.Color(skyHex);
+      scene.fog = new THREE.Fog(skyHex, 45, 160);
+
+      const platMat = new THREE.MeshStandardMaterial({ color: lvl.isDlc ? 0x3b2459 : 0x2a475e, roughness: 0.7 });
+      const edgeMat = new THREE.LineBasicMaterial({ color: lvl.isDlc ? 0xccff00 : 0x66c0f4, transparent: true, opacity: 0.4 });
+
+      (lvl.platforms || []).forEach(([x, y, z, w, h, d]) => {
+        const geo = new THREE.BoxGeometry(w, h, d);
+        const mesh = new THREE.Mesh(geo, platMat);
+        mesh.position.set(x, y, z);
+        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat));
+        worldGroup.add(mesh);
+        platforms.push({ mesh, w, h, d, vx: 0, vy: 0, vz: 0 });
+      });
+
+      (lvl.movers || []).forEach((m, idx) => {
+        const geo = new THREE.BoxGeometry(m.w, m.h, m.d);
+        const mesh = new THREE.Mesh(geo, platMat);
+        mesh.position.set(m.x, m.y, m.z);
+        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat));
+        worldGroup.add(mesh);
+        const box = { mesh, w: m.w, h: m.h, d: m.d, vx: 0, vy: 0, vz: 0 };
+        platforms.push(box);
+        movingPlatforms.push({ box, axis: m.axis || 'x', base: m.base, range: m.range || 5, speed: m.speed || 1.8, offset: idx });
+      });
+
+      const bounceGeo = new THREE.CylinderGeometry(1.6, 1.8, 0.4, 20);
+      const bounceMat = new THREE.MeshStandardMaterial({ color: 0xccff00, emissive: 0x446600 });
+      (lvl.bouncePads || []).forEach(([x, y, z]) => {
+        const mesh = new THREE.Mesh(bounceGeo, bounceMat);
+        mesh.position.set(x, y, z);
+        worldGroup.add(mesh);
+        bouncePads.push({ x, y, z, r: 1.8 });
+      });
+
+      const prismGeo = new THREE.OctahedronGeometry(0.7, 0);
+      const prismMat = new THREE.MeshStandardMaterial({ color: 0xccff00, emissive: 0x668800, roughness: 0.2 });
+      (lvl.prisms || []).forEach(([x, y, z]) => {
+        const mesh = new THREE.Mesh(prismGeo, prismMat);
+        mesh.position.set(x, y, z);
+        worldGroup.add(mesh);
+        prisms.push({ mesh, baseY: y, collected: false });
+      });
+
+      document.getElementById('hud-level-name').innerText = lvl.name.toUpperCase();
+      document.getElementById('win-banner').style.display = 'none';
+      updateHUD();
+      respawnPlayer();
+    }
+
+    function updateHUD() {
+      document.getElementById('prism-count').innerText = `Prisms: ${collectedCount} / ${prisms.length}`;
+      if (prisms.length > 0 && collectedCount === prisms.length && isPlaying) {
+        document.getElementById('win-banner').style.display = 'block';
+      }
+    }
+
+    window.respawnPlayer = () => {
+      player.pos.set(0, 3, 0);
+      player.vel.set(0, 0, 0);
+    };
+
+    window.reloadCurrentLevel = () => loadLevelData(currentLevel);
+
+    window.startLevel = (lvlId) => {
+      const lvl = playableLevels.find(l => l.id === lvlId);
+      if (!lvl) return;
+      if (lvl.locked) {
+        switchMenuTab('dlcs', document.querySelectorAll('.menu-tabs button')[1]);
+        return alert(`You don't own "${lvl.dlcTitle}" yet! Claim it in the Arcadia Launcher under DLCs, then click Check Firestore.`);
+      }
+      loadLevelData(lvl);
+      isPlaying = true;
+      document.getElementById('main-menu').style.display = 'none';
+      document.getElementById('hud').style.display = 'flex';
+      document.getElementById('controls-bar').style.display = 'block';
+    };
+
+    window.openMainMenu = () => {
+      isPlaying = false;
+      document.getElementById('main-menu').style.display = 'flex';
+      document.getElementById('hud').style.display = 'none';
+      document.getElementById('controls-bar').style.display = 'none';
+      document.getElementById('win-banner').style.display = 'none';
+    };
+
+    // --- FIRESTORE DLC ENTITLEMENT CHECK & LEVEL FILE LOADER ---
+    async function syncDlcsFromArcadia() {
+      playableLevels = [...baseLevels];
+
+      if (arcadiaUserEmail) {
+        document.getElementById('account-pill').innerText = `★ ${arcadiaUserEmail}`;
+        document.getElementById('email-input').value = arcadiaUserEmail;
+        try {
+          const ownSnap = await getDoc(doc(db, "dlc_ownership", arcadiaUserEmail));
+          ownedDlcIds = ownSnap.exists() ? (ownSnap.data().ownedDlcs || []) : [];
+        } catch (e) { console.error(e); }
+      }
+
+      try {
+        const q = query(collection(db, "arcadia_dlcs"), where("gameId", "==", GAME_ID));
+        const dlcSnap = await getDocs(q);
+        storeDlcs = dlcSnap.docs.map(d => d.data());
+
+        for (const dlc of storeDlcs) {
+          const isOwned = ownedDlcIds.includes(dlc.dlcId);
+          let dlcContent = dlc.payload;
+
+          // If the DLC points to an external JSON file on GitHub Pages, fetch it when owned!
+          if (isOwned && !dlcContent && dlc.fileUrl) {
+            try {
+              const resp = await fetch(dlc.fileUrl);
+              dlcContent = await resp.json();
+            } catch (err) { console.error('External DLC file fetch failed:', err); }
+          }
+
+          if (isOwned && dlcContent && Array.isArray(dlcContent.levels)) {
+            dlcContent.levels.forEach((lvl, idx) => {
+              playableLevels.push({
+                ...lvl,
+                id: lvl.id || `${dlc.dlcId}-${idx}`,
+                name: lvl.name || dlc.title,
+                subtitle: `DLC Expansion: ${dlc.title}`,
+                isDlc: true,
+                locked: false
+              });
+            });
+          } else {
+            // Show locked DLC chapter in browser so player sees what they can unlock in Arcadia
+            playableLevels.push({
+              id: dlc.dlcId,
+              name: dlc.title,
+              subtitle: isOwned ? 'Owned (No level data attached yet)' : `Locked DLC • Claim in Arcadia Store to unlock`,
+              isDlc: true,
+              dlcTitle: dlc.title,
+              locked: !isOwned
+            });
+          }
+        }
+      } catch (err) {
+        console.error('Error loading Arcadia DLCs:', err);
+      }
+
+      renderMenuLists();
+    }
+
+    function renderMenuLists() {
+      document.getElementById('tab-levels').innerHTML = playableLevels.map(lvl => `
+        <div class="level-card ${lvl.locked ? 'locked' : ''}">
+          <div>
+            <div>
+              <strong style="font-size:15px;">${lvl.locked ? '🔒 ' : ''}${lvl.name}</strong>
+              ${lvl.isDlc ? `<span class="badge-dlc">DLC</span>` : `<span class="badge-base">BASE</span>`}
+            </div>
+            <div style="font-size:12px; color:#8f98a0; margin-top:4px;">${lvl.subtitle}</div>
+          </div>
+          <button class="btn ${lvl.locked ? 'btn-dlc' : 'btn-play'}" onclick="startLevel('${lvl.id}')">
+            ${lvl.locked ? 'Unlock in Arcadia' : '▶ Play'}
+          </button>
+        </div>
+      `).join('');
+
+      const dlcContainer = document.getElementById('dlc-status-list');
+      if (storeDlcs.length === 0) {
+        dlcContainer.innerHTML = `<p style="font-size:13px; color:#8f98a0;">No DLCs published for <code>${GAME_ID}</code> in Arcadia yet.</p>`;
+      } else {
+        dlcContainer.innerHTML = storeDlcs.map(d => {
+          const owned = ownedDlcIds.includes(d.dlcId);
+          return `
+            <div class="level-card">
+              <div>
+                <strong>${d.title}</strong> <span style="font-size:11px; color:#66c0f4;">(${d.dlcId})</span>
+                <div style="font-size:12px; color:#8f98a0; margin-top:3px;">${d.description || ''}</div>
+              </div>
+              ${owned ? `<span class="badge-owned">✓ UNLOCKED</span>` : `<span class="badge-dlc">NOT OWNED</span>`}
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    window.verifyUserDlcs = async () => {
+      const val = document.getElementById('email-input').value.trim().toLowerCase();
+      if (!val) return alert('Enter your Arcadia account email!');
+      arcadiaUserEmail = val;
+      localStorage.setItem('arcadia_linked_email', val);
+      await syncDlcsFromArcadia();
+    };
+
+    window.promptArcadiaAccount = () => {
+      switchMenuTab('dlcs', document.querySelectorAll('.menu-tabs button')[1]);
+    };
+
+    window.switchMenuTab = (tab, btn) => {
+      document.querySelectorAll('.menu-tabs button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-levels').style.display = tab === 'levels' ? 'flex' : 'none';
+      document.getElementById('tab-dlcs').style.display = tab === 'dlcs' ? 'block' : 'none';
+    };
+
+    // --- CONTROLS & CAMERA ---
+    const keys = {};
+    window.addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; });
+    window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+    let camYaw = 0, camPitch = 0.38, isDragging = false, prevMouse = { x: 0, y: 0 };
+    renderer.domElement.addEventListener('mousedown', (e) => { isDragging = true; prevMouse = { x: e.clientX, y: e.clientY }; });
+    window.addEventListener('mouseup', () => { isDragging = false; });
+    window.addEventListener('mousemove', (e) => {
+      if (!isDragging || !isPlaying) return;
+      camYaw -= (e.clientX - prevMouse.x) * 0.007;
+      camPitch = Math.max(0.1, Math.min(1.25, camPitch + (e.clientY - prevMouse.y) * 0.006));
+      prevMouse = { x: e.clientX, y: e.clientY };
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --- ANIMATION LOOP ---
+    const timer = new THREE.Timer();
+    loadLevelData(baseLevels[0]);
+    syncDlcsFromArcadia();
+
+    function animate(timestamp) {
+      requestAnimationFrame(animate);
+      timer.update(timestamp);
+      const dt = Math.min(0.05, timer.getDelta());
+      const elapsed = timer.getElapsed();
+
+      movingPlatforms.forEach(m => {
+        const prev = m.box.mesh.position.clone();
+        m.box.mesh.position[m.axis] = m.base + Math.sin(elapsed * m.speed + m.offset) * m.range;
+        m.box.vx = (m.box.mesh.position.x - prev.x) / (dt || 0.016);
+        m.box.vy = (m.box.mesh.position.y - prev.y) / (dt || 0.016);
+        m.box.vz = (m.box.mesh.position.z - prev.z) / (dt || 0.016);
+      });
+
+      prisms.forEach(pr => {
+        if (pr.collected) return;
+        pr.mesh.rotation.y += 2.4 * dt;
+        pr.mesh.position.y = pr.baseY + Math.sin(elapsed * 3 + pr.mesh.position.x) * 0.25;
+      });
+
+      if (!isPlaying) {
+        // Scenic camera orbit behind Main Menu
+        camera.position.set(Math.sin(elapsed * 0.25) * 32, 16, Math.cos(elapsed * 0.25) * 32);
+        camera.lookAt(0, 2, 0);
+        renderer.render(scene, camera);
+        return;
+      }
+
+      if (player.onGround && player.standingPlatform) {
+        player.pos.x += player.standingPlatform.vx * dt;
+        player.pos.y += player.standingPlatform.vy * dt;
+        player.pos.z += player.standingPlatform.vz * dt;
+      }
+
+      if (keys['q']) camYaw += 2.2 * dt;
+      if (keys['e']) camYaw -= 2.2 * dt;
+
+      let forward = 0, strafe = 0;
+      if (keys['w'] || keys['arrowup']) forward += 1;
+      if (keys['s'] || keys['arrowdown']) forward -= 1;
+      if (keys['a'] || keys['arrowleft']) strafe -= 1;
+      if (keys['d'] || keys['arrowright']) strafe += 1;
+
+      const speed = keys['shift'] ? 14 : 9;
+      const moveDir = new THREE.Vector3();
+      if (forward !== 0 || strafe !== 0) {
+        const sin = Math.sin(camYaw), cos = Math.cos(camYaw);
+        moveDir.x = (-sin * forward + cos * strafe);
+        moveDir.z = (-cos * forward - sin * strafe);
+        moveDir.normalize();
+        playerGroup.rotation.y = Math.atan2(moveDir.x, moveDir.z);
+      }
+
+      player.vel.x = moveDir.x * speed;
+      player.vel.z = moveDir.z * speed;
+
+      if (keys[' '] && player.onGround) {
+        player.vel.y = 12.5;
+        player.onGround = false;
+        player.standingPlatform = null;
+      }
+
+      player.vel.y -= 28 * dt;
+      player.pos.addScaledVector(player.vel, dt);
+      player.onGround = false;
+      player.standingPlatform = null;
+
+      for (const p of platforms) {
+        const px = p.mesh.position.x, py = p.mesh.position.y, pz = p.mesh.position.z;
+        const halfW = p.w / 2 + player.radius * 0.6;
+        const halfD = p.d / 2 + player.radius * 0.6;
+        const topY = py + p.h / 2;
+        if (Math.abs(player.pos.x - px) < halfW && Math.abs(player.pos.z - pz) < halfD) {
+          if (player.vel.y <= 0 && player.pos.y >= topY - 0.6 && player.pos.y <= topY + 0.35) {
+            player.pos.y = topY;
+            player.vel.y = 0;
+            player.onGround = true;
+            player.standingPlatform = p;
+          }
+        }
+      }
+
+      for (const b of bouncePads) {
+        if (Math.hypot(player.pos.x - b.x, player.pos.z - b.z) < b.r && Math.abs(player.pos.y - b.y) < 1.2) {
+          player.vel.y = 22;
+          player.onGround = false;
+        }
+      }
+
+      if (player.pos.y < -22) respawnPlayer();
+      playerGroup.position.copy(player.pos);
+
+      prisms.forEach(pr => {
+        if (pr.collected) return;
+        if (player.pos.clone().add(new THREE.Vector3(0, 1, 0)).distanceTo(pr.mesh.position) < 1.5) {
+          pr.collected = true;
+          pr.mesh.visible = false;
+          collectedCount++;
+          updateHUD();
+        }
+      });
+
+      const camDist = 11;
+      const target = player.pos.clone().add(new THREE.Vector3(0, 1.8, 0));
+      camera.position.set(
+        target.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+        target.y + Math.sin(camPitch) * camDist,
+        target.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist
+      );
+      camera.lookAt(target);
+
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
