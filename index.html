@@ -124,7 +124,7 @@
   </div>
 
   <div id="controls-bar">
-    <b>WASD / Arrows:</b> Move &nbsp;|&nbsp; <b>Space:</b> Jump &nbsp;|&nbsp; <b>Shift:</b> Sprint &nbsp;|&nbsp; <b>Mouse Drag / Q & E:</b> Rotate Camera
+    <b>WASD / Arrows:</b> Move &nbsp;|&nbsp; <b>Space:</b> Jump &nbsp;|&nbsp; <b>Shift:</b> Sprint &nbsp;|&nbsp; <b>Mouse Drag / Q &amp; E:</b> Rotate Camera
   </div>
 
   <script type="importmap">
@@ -372,7 +372,15 @@
 
         for (const dlc of storeDlcs) {
           const isOwned = ownedDlcIds.includes(dlc.dlcId);
-          let dlcContent = dlc.payload;
+          let dlcContent = dlc.payload || null;
+
+          if (!dlcContent && dlc.payloadJson) {
+            try {
+              dlcContent = JSON.parse(dlc.payloadJson);
+            } catch (e) {
+              console.error('Invalid DLC payloadJson:', e);
+            }
+          }
 
           // If the DLC points to an external JSON file on GitHub Pages, fetch it when owned!
           if (isOwned && !dlcContent && dlc.fileUrl) {
